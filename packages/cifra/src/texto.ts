@@ -268,12 +268,16 @@ function transposeLine(line: string, t: (c: string) => string) {
 
 /**
  * Transpõe o próprio texto da cifra (botões "- Tom" e "+ Tom"),
- * mantendo cada acorde em cima da mesma sílaba. Letra, tablatura e anotações não mudam.
+ * mantendo cada acorde em cima da mesma sílaba. Na tablatura, as casas andam junto na mesma corda
+ * (4 vira 3 um semitom abaixo). Letra e anotações não mudam.
  */
 export function transposeSource(source: string, steps: number, preferFlats?: boolean): string {
   if (!steps) return source;
   const t = (c: string) => transposeChord(c, steps, preferFlats);
-  return limparTexto(source).split('\n').map(linha => {
+  const linhas = limparTexto(source).split('\n');
+  const tabs = transporTablaturas(linhas, steps);
+  return linhas.map((linha, i) => {
+    if (tabs.has(i)) return tabs.get(i)!;
     // O "|" do refrão sai antes e volta depois, para não atrapalhar os acordes.
     const marcada = refraoDaLinha(linha);
     const raw = marcada ?? linha;
@@ -292,4 +296,59 @@ export function transposeSource(source: string, steps: number, preferFlats?: boo
     }
     return chordsOf(text) ? transposeLine(text, t) : raw;
   }
+}
+
+// Começo da linha de tablatura que não muda: nome ou número da corda e a primeira barra ("B|", "e:", "2|", "|").
+const CORDA = /^(\s*(?:[A-Ga-g][#b]?|\d{1,2})?\s*[|:])(.*)$/;
+const AFINACAO = /^\s*(?:afina[cç][aã]o|tuning)\s*[:=]/i;
+
+/**
+ * Transpõe as casas das tablaturas, cada uma na mesma corda. As linhas seguidas de tablatura
+ * (as cordas de um mesmo trecho) andam juntas: se alguma casa ficaria abaixo de 0, o trecho todo sobe
+ * uma oitava (+12); se passaria da casa 24 e der para descer, desce uma oitava.
+ * Devolve só as linhas que mudaram, pelo número da linha.
+ */
+function transporTablaturas(linhas: string[], steps: number): Map<number, string> {
+  const out = new Map<number, string>();
+  let bloco: number[] = [];
+  const fechar = () => {
+    if (!bloco.length) return;
+    const casas = bloco.flatMap(i => [...(CORDA.exec(expandTabs(linhas[i]))![2].matchAll(/\d+/g))].map(m => Number(m[0]) + steps));
+    let ajuste = steps;
+    if (casas.length) {
+      const menor = Math.min(...casas);
+      const maior = Math.max(...casas);
+      if (menor < 0) ajuste += 12 * Math.ceil(-menor / 12);
+      else if (maior > 24 && menor >= 12) ajuste -= 12;
+    }
+    for (const i of bloco) out.set(i, transporLinhaDeTab(expandTabs(linhas[i]), ajuste));
+    bloco = [];
+  };
+  linhas.forEach((linha, i) => {
+    const text = expandTabs(linha);
+    if (isTabLine(text) && !AFINACAO.test(text) && CORDA.test(text)) bloco.push(i);
+    else fechar();
+  });
+  fechar();
+  return out;
+}
+
+/** Soma `steps` a cada casa da linha. Quando o número muda de largura (9 → 10), os tracinhos seguintes compensam. */
+function transporLinhaDeTab(text: string, steps: number) {
+  const [, corda, resto] = CORDA.exec(text)!;
+  let debt = 0; // quantos caracteres a linha andou para a direita
+  const partes = resto.split(/(\d+|-+)/).map(p => {
+    if (/^\d+$/.test(p)) {
+      const novo = String(Number(p) + steps);
+      debt += novo.length - p.length;
+      return novo;
+    }
+    if (/^-+$/.test(p) && debt) {
+      const fica = Math.max(1, p.length - debt);
+      debt -= p.length - fica;
+      return '-'.repeat(fica);
+    }
+    return p;
+  });
+  return corda + partes.join('');
 }

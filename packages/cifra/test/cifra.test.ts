@@ -153,9 +153,24 @@ describe('transposição', () => {
     expect(out).toBe('D       A\nEu quero sempre mais');
     expect(transposeSource('[Intro] C  Am7  G', 1, true)).toBe('[Intro] Db Bbm7 Ab');
   });
-  it('não mexe em tablatura nem anotação', () => {
-    const src = 'e|---3---|\n// C para D';
+  it('não mexe em anotação nem afinação', () => {
+    const src = '// C para D\nAfinação: E A D G B E';
     expect(transposeSource(src, 2)).toBe(src);
+  });
+  it('tablatura acompanha o tom na mesma corda', () => {
+    const tab = 'E|-----------|\nB|--4-4-7-4--|\nG|-----------|';
+    expect(transposeSource(tab, -1)).toBe('E|-----------|\nB|--3-3-6-3--|\nG|-----------|');
+    expect(transposeSource(tab, 1)).toBe('E|-----------|\nB|--5-5-8-5--|\nG|-----------|');
+    expect(transposeSource('e|---3---|', 2)).toBe('e|---5---|');
+  });
+  it('tablatura mantém o alinhamento com casas de 2 dígitos', () => {
+    expect(transposeSource('B|--9--7h9--|', 1)).toBe('B|--10-8h10-|');
+    expect(transposeSource('B|--10--12--|', -1)).toBe('B|--9---11--|');
+    expect(transposeSource('2|--5--|', 2)).toBe('2|--7--|');
+  });
+  it('tablatura que ficaria abaixo da casa 0 sobe uma oitava, o trecho todo junto', () => {
+    const src = 'e|--0--3--|\nB|--1--1--|\n\nG|--2--|';
+    expect(transposeSource(src, -1)).toBe('e|--11-14-|\nB|--12-12-|\n\nG|--1--|');
   });
   it('transpõe acorde com baixo', () => {
     expect(transposeChord('D/F#', 2)).toBe('E/G#');
