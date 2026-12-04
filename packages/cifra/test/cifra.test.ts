@@ -168,6 +168,10 @@ describe('transposição', () => {
     expect(transposeSource('B|--10--12--|', -1)).toBe('B|--9---11--|');
     expect(transposeSource('2|--5--|', 2)).toBe('2|--7--|');
   });
+  it('cordas do mesmo trecho continuam alinhadas quando a casa ganha um dígito', () => {
+    const src = 'e|----7-9-9h10-9-7---------7----7-7-----|\nB|-10-------------10-7-10---10----------|';
+    expect(transposeSource(src, 1)).toBe('e|----8-10-10h11-10-8--------8---8-8----|\nB|-11----------------11-8-11--11--------|');
+  });
   it('tablatura que ficaria abaixo da casa 0 sobe uma oitava, o trecho todo junto', () => {
     const src = 'e|--0--3--|\nB|--1--1--|\n\nG|--2--|';
     expect(transposeSource(src, -1)).toBe('e|--11-14-|\nB|--12-12-|\n\nG|--1--|');

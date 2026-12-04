@@ -321,7 +321,8 @@ function transporTablaturas(linhas: string[], steps: number): Map<number, string
       if (menor < 0) ajuste += 12 * Math.ceil(-menor / 12);
       else if (maior > 24 && menor >= 12) ajuste -= 12;
     }
-    for (const i of bloco) out.set(i, transporLinhaDeTab(expandTabs(linhas[i]), ajuste));
+    const novas = transporBlocoDeTab(bloco.map(i => expandTabs(linhas[i])), ajuste);
+    bloco.forEach((i, k) => out.set(i, novas[k]));
     bloco = [];
   };
   linhas.forEach((linha, i) => {
@@ -333,22 +334,44 @@ function transporTablaturas(linhas: string[], steps: number): Map<number, string
   return out;
 }
 
-/** Soma `steps` a cada casa da linha. Quando o número muda de largura (9 → 10), os tracinhos seguintes compensam. */
-function transporLinhaDeTab(text: string, steps: number) {
-  const [, corda, resto] = CORDA.exec(text)!;
-  let debt = 0; // quantos caracteres a linha andou para a direita
-  const partes = resto.split(/(\d+|-+)/).map(p => {
-    if (/^\d+$/.test(p)) {
-      const novo = String(Number(p) + steps);
-      debt += novo.length - p.length;
-      return novo;
-    }
-    if (/^-+$/.test(p) && debt) {
-      const fica = Math.max(1, p.length - debt);
-      debt -= p.length - fica;
-      return '-'.repeat(fica);
-    }
-    return p;
+/**
+ * Soma `steps` a cada casa das cordas de um mesmo trecho, mantendo as cordas alinhadas entre si.
+ * Número que fica mais curto (10 → 9) ganha um tracinho. Número que fica mais comprido (9 → 10) abre
+ * uma coluna em todas as cordas, e uma coluna só de tracinhos logo adiante é tirada para o trecho
+ * não ficar mais largo.
+ */
+function transporBlocoDeTab(textos: string[], steps: number): string[] {
+  const g = textos.map(t => t.split(''));
+  const ehNum = (l: string[], c: number) => c >= 0 && c < l.length && /\d/.test(l[c]);
+  // Casas de todas as cordas, da direita para a esquerda: mexer numa coluna não muda as que faltam.
+  const casas: { linha: number; col: number; num: string }[] = [];
+  textos.forEach((t, linha) => {
+    const ini = CORDA.exec(t)![1].length;
+    for (const m of t.slice(ini).matchAll(/\d+/g)) casas.push({ linha, col: ini + m.index!, num: m[0] });
   });
-  return corda + partes.join('');
+  casas.sort((a, b) => b.col - a.col);
+  const todasTraco = (c: number) => g.every(l => l[c] === '-');
+  for (const { linha, col, num } of casas) {
+    const novo = String(Number(num) + steps);
+    const sobra = novo.length - num.length;
+    if (sobra <= 0) {
+      g[linha].splice(col, num.length, ...novo.split(''), ...'-'.repeat(-sobra).split(''));
+      continue;
+    }
+    const fim = col + num.length; // a coluna nova entra aqui
+    g.forEach((l, k) => {
+      if (k === linha) { l.splice(col, num.length, ...novo.split('')); return; }
+      if (l.length < fim) return;
+      let onde = fim;
+      while (ehNum(l, onde - 1) && ehNum(l, onde)) onde++; // não parte um número de outra corda
+      const ch = l[onde - 1] === '-' || l[onde] === '-' ? '-' : ' ';
+      l.splice(onde, 0, ...ch.repeat(sobra).split(''));
+    });
+    // Tira colunas só de tracinhos mais adiante (deixando pelo menos um tracinho entre as casas).
+    let tirar = sobra;
+    for (let c = fim + sobra; tirar && c < Math.max(...g.map(l => l.length)); c++) {
+      while (tirar && todasTraco(c) && todasTraco(c + 1)) { g.forEach(l => l.splice(c, 1)); tirar--; }
+    }
+  }
+  return g.map(l => l.join(''));
 }
