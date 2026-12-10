@@ -11,6 +11,7 @@
   "dependencies": {
     "@palco/cifra": "*",
     "@supabase/supabase-js": "2.118.0",
+    "jspdf": "^3.0.4",
     "next": "16.4.3",
     "react": "19.2.9",
     "react-dom": "19.2.9"
