@@ -5,7 +5,7 @@
 // continuar em cima da sílaba certa. Dá para mexer no texto direto na folha antes de baixar.
 // O PDF sai pela impressão do navegador ("Salvar como PDF"), que usa a mesma fonte da tela.
 
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { expandTabs, isTabLine, layoutBlocks, readSource, type Row } from '@palco/cifra';
 
@@ -132,7 +132,11 @@ function montar(m: MusicaPdf, musica: number, colunas: Colunas, tab: Tab, fonte:
       else grupos.push({ larga, blocos });
     };
     if (n === 1 || !tabLarga) juntar(n === 1, m.letra);
-    else for (const p of partes) juntar(p.tab, p.texto);
+    else {
+      // Do começo até a primeira tablatura (nome, tom, introdução) fica um embaixo do outro, na largura toda.
+      const primeiraTab = partes.findIndex(p => p.tab);
+      partes.forEach((p, i) => juntar(p.tab || i < primeiraTab, p.texto));
+    }
 
     const folhas: Folha[] = [{ titulo: m, secoes: [], musica, cabecalho, fonte }];
     let usadas = 0;
@@ -215,9 +219,24 @@ export function PdfCifra({ musicas, nome, aoFechar }: { musicas: MusicaPdf[]; no
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  function mudar(fn: () => void) {
+  // Depois de mudar algo, a tela fica na mesma música (não volta para o começo).
+  const telaRef = useRef<HTMLDivElement>(null);
+  const ancora = useRef<{ musica?: number; top: number } | null>(null);
+  useLayoutEffect(() => {
+    const tela = telaRef.current;
+    const a = ancora.current;
+    if (!tela || !a) return;
+    ancora.current = null;
+    const el = a.musica !== undefined ? tela.querySelector(`[data-musica="${a.musica}"]`) : null;
+    if (el) tela.scrollTop += el.getBoundingClientRect().top - a.top;
+    else tela.scrollTop = a.top;
+  });
+
+  function mudar(fn: () => void, musica?: number) {
     if (editou.current && !confirm('Mudar o layout monta a folha de novo e desfaz o que você escreveu nela. Continuar?')) return;
     editou.current = false;
+    const el = musica !== undefined ? telaRef.current?.querySelector(`[data-musica="${musica}"]`) : null;
+    ancora.current = el ? { musica, top: el.getBoundingClientRect().top } : { top: telaRef.current?.scrollTop ?? 0 };
     fn();
     setVersao(v => v + 1);
   }
@@ -300,7 +319,7 @@ export function PdfCifra({ musicas, nome, aoFechar }: { musicas: MusicaPdf[]; no
 
 
   return createPortal(
-    <div className="pdf-tela">
+    <div className="pdf-tela" ref={telaRef}>
       <div className="pdf-barra">
         <b style={{ marginRight: 4 }}>PDF</b>
         <label>Colunas
@@ -342,25 +361,25 @@ export function PdfCifra({ musicas, nome, aoFechar }: { musicas: MusicaPdf[]; no
         {folhas.map((f, i) => (
           <Fragment key={`${versao}-${i}`}>
           {f.titulo ? (
-            <div className="pdf-controle">
+            <div className="pdf-controle" data-musica={f.musica}>
               <div><span>Colunas</span>
                 {(['auto', 1, 2] as Colunas[]).map(c => (
                   <button key={c} type="button" className={(porMusica[f.musica] ?? colunas) === c ? 'ativo' : ''}
-                    onClick={() => mudar(() => setPorMusica(p => ({ ...p, [f.musica]: c })))}>{c === 'auto' ? 'Auto' : c === 1 ? '1 coluna' : '2 colunas'}</button>
+                    onClick={() => mudar(() => setPorMusica(p => ({ ...p, [f.musica]: c })), f.musica)}>{c === 'auto' ? 'Auto' : c === 1 ? '1 coluna' : '2 colunas'}</button>
                 ))}
               </div>
               {temTab[f.musica] ? (
                 <div><span>Tablatura</span>
                   {(['auto', 'larga', 'coluna'] as Tab[]).map(t => (
                     <button key={t} type="button" className={(tabs[f.musica] ?? 'auto') === t ? 'ativo' : ''}
-                      onClick={() => mudar(() => setTabs(p => ({ ...p, [f.musica]: t })))}>{t === 'auto' ? 'Auto' : t === 'larga' ? 'Largura toda' : 'Na coluna'}</button>
+                      onClick={() => mudar(() => setTabs(p => ({ ...p, [f.musica]: t })), f.musica)}>{t === 'auto' ? 'Auto' : t === 'larga' ? 'Largura toda' : 'Na coluna'}</button>
                   ))}
                 </div>
               ) : null}
               <div><span>Letra</span>
-                <button type="button" aria-label="Diminuir a letra desta música" onClick={() => mudar(() => setFontes(p => ({ ...p, [f.musica]: Math.max(8, f.fonte - 1) })))}>A−</button>
+                <button type="button" aria-label="Diminuir a letra desta música" onClick={() => mudar(() => setFontes(p => ({ ...p, [f.musica]: Math.max(8, f.fonte - 1) })), f.musica)}>A−</button>
                 <b>{f.fonte}</b>
-                <button type="button" aria-label="Aumentar a letra desta música" onClick={() => mudar(() => setFontes(p => ({ ...p, [f.musica]: Math.min(20, f.fonte + 1) })))}>A+</button>
+                <button type="button" aria-label="Aumentar a letra desta música" onClick={() => mudar(() => setFontes(p => ({ ...p, [f.musica]: Math.min(20, f.fonte + 1) })), f.musica)}>A+</button>
               </div>
             </div>
           ) : null}
