@@ -365,8 +365,6 @@ export function PdfCifra({ musicas, nome, aoFechar }: { musicas: MusicaPdf[]; no
             </div>
           ) : null}
           <div className="pdf-folha" style={{ padding: `${margem}mm`, fontSize: `${f.fonte}pt`, lineHeight: `${(f.fonte * ALTURA_LINHA).toFixed(2)}pt` }}>
-              </div>
-            ) : null}
             {f.secoes.map((sec, si) => (
               <div key={si} className="pdf-secao" style={{ height: `calc(${(f.fonte * ALTURA_LINHA).toFixed(2)}pt * ${sec.altura})`, marginBottom: `${(f.fonte * ALTURA_LINHA).toFixed(2)}pt`, columnGap: `${ESPACO_COLUNAS}mm`, gridTemplateColumns: `repeat(${sec.n}, minmax(0, 1fr))` }}>
                 {sec.colunas.map((c, j) => (
