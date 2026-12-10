@@ -293,7 +293,10 @@ export function PdfCifra({ musicas, nome, aoFechar }: { musicas: MusicaPdf[]; no
               if (!t) return;
               const negrito = ['chords', 'label', 'refrao'].some(c => l.classList.contains(c));
               doc.setFont('Mono', negrito ? 'bold' : 'normal').setTextColor(l.classList.contains('note') ? 85 : 0);
-              doc.text(t, x, y + k * linhaMm + (linhaMm - fonteF * PT) / 2, { baseline: 'top', horizontalScale: secao.escala });
+              // Acordes mais grossos ainda: o negrito com um contorno em volta, para destacar da letra.
+              const acorde = l.classList.contains('chords');
+              if (acorde) doc.setDrawColor(0).setLineWidth(fonteF * 0.018);
+              doc.text(t, x, y + k * linhaMm + (linhaMm - fonteF * PT) / 2, { baseline: 'top', horizontalScale: secao.escala, renderingMode: acorde ? 'fillThenStroke' : 'fill' });
             });
           });
           y += (secao.altura + 1) * linhaMm;

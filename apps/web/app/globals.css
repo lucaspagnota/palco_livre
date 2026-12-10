@@ -296,6 +296,7 @@ table.lista { width: 100%; border-collapse: collapse; font-size: 18px; }
 .pdf-coluna:focus, .pdf-cabeca:focus { background: #fffbe6; }
 .pdf-l { white-space: pre; overflow: hidden; }
 .pdf-l.chords, .pdf-l.label, .pdf-l.refrao { font-weight: 700; }
+.pdf-l.chords { font-weight: 800; -webkit-text-stroke: 0.045em #000; }
 .pdf-l.note { color: #555; font-style: italic; }
 @media print {
   @page { size: A4; margin: 0; }
