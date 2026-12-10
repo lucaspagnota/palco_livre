@@ -108,7 +108,9 @@ function montar(m: MusicaPdf, musica: number, colunas: Colunas, tab: Tab, fonte:
   const linha = fonte * ALTURA_LINHA * PT;
   const letraLarg = fonte * 0.6 * PT; // a largura de um caractere monoespaçado é 0,6 da letra
   const temInfo = !!(m.artista || m.tom || m.capo);
-  const cabecalho = (CABECALHO.titulo * 1.25 + (temInfo ? CABECALHO.info * 1.3 : 0)) * PT + 4;
+  // Sem título em cima: o nome e o tom já vêm escritos na própria letra, como no Word do Lucas.
+  const cabecalho = 0;
+  void temInfo;
   const linhasFolha = Math.max(5, Math.floor(altura / linha));
   const linhasPrimeira = Math.max(5, Math.floor((altura - cabecalho) / linha));
   const larguraCol = (largura - ESPACO_COLUNAS) / 2;
@@ -363,14 +365,6 @@ export function PdfCifra({ musicas, nome, aoFechar }: { musicas: MusicaPdf[]; no
             </div>
           ) : null}
           <div className="pdf-folha" style={{ padding: `${margem}mm`, fontSize: `${f.fonte}pt`, lineHeight: `${(f.fonte * ALTURA_LINHA).toFixed(2)}pt` }}>
-            {f.titulo ? (
-              <div className="pdf-cabeca" style={{ height: `${f.cabecalho}mm` }} contentEditable suppressContentEditableWarning spellCheck={false}>
-                <div className="pdf-titulo" style={{ fontSize: `${CABECALHO.titulo}pt` }}>{f.titulo.titulo || 'Sem título'}</div>
-                {f.titulo.artista || f.titulo.tom || f.titulo.capo ? (
-                  <div className="pdf-info" style={{ fontSize: `${CABECALHO.info}pt` }}>
-                    {[f.titulo.artista, f.titulo.tom ? `Tom: ${f.titulo.tom}` : '', f.titulo.capo ? `Capo ${f.titulo.capo}ª casa` : ''].filter(Boolean).join('   •   ')}
-                  </div>
-                ) : null}
               </div>
             ) : null}
             {f.secoes.map((sec, si) => (
