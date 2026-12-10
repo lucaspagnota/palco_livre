@@ -7,7 +7,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { layoutBlocks, type Row } from '@palco/cifra';
+import { layoutBlocks, readSource, type Row } from '@palco/cifra';
 
 export interface MusicaPdf {
   titulo: string;
@@ -18,6 +18,8 @@ export interface MusicaPdf {
 }
 
 type Colunas = 'auto' | 1 | 2;
+/** Largura das letras em %: 'auto' aperta (até 85%) para a linha mais comprida caber na coluna. */
+type Largura = 'auto' | number;
 
 const PT = 25.4 / 72; // 1 pt em mm
 const ALTURA_LINHA = 1.2; // altura da linha em relação à letra
@@ -29,6 +31,10 @@ interface Folha {
   colunas: Row[][];
   /** Colunas da folha (a última pode ter só uma preenchida). */
   n: 1 | 2;
+  /** Letra apertada na horizontal (1 = normal). Todas as letras juntas, então o acorde continua no lugar. */
+  escala: number;
+  /** Altura do título, em mm. */
+  cabecalho: number;
 }
 
 /** Separa em colunas de alturas diferentes (a primeira coluna de cada música tem o título em cima). */
@@ -63,7 +69,7 @@ function distribuir(blocos: Row[][], capacidade: (i: number) => number): Row[][]
   return cols.length ? cols : [[]];
 }
 
-function montar(m: MusicaPdf, colunas: Colunas, fonte: number, margem: number): Folha[] {
+function montar(m: MusicaPdf, colunas: Colunas, fonte: number, margem: number, largo: Largura): Folha[] {
   const largura = 210 - 2 * margem;
   const altura = 297 - 2 * margem;
   const linha = fonte * ALTURA_LINHA * PT;
@@ -74,11 +80,17 @@ function montar(m: MusicaPdf, colunas: Colunas, fonte: number, margem: number): 
   const linhasPrimeira = Math.max(5, Math.floor((altura - cabecalho) / linha));
 
   const tentar = (n: 1 | 2): Folha[] => {
-    const cols = Math.floor((n === 1 ? largura : (largura - ESPACO_COLUNAS) / 2) / letraLarg);
+    const larguraCol = n === 1 ? largura : (largura - ESPACO_COLUNAS) / 2;
+    let escala = largo === 'auto' ? 1 : largo / 100;
+    if (largo === 'auto' && n === 2) {
+      const maior = Math.max(1, ...readSource(m.letra).map(l => l.text.length));
+      escala = Math.max(0.85, Math.min(1, Math.floor((larguraCol / letraLarg / maior) * 100) / 100));
+    }
+    const cols = Math.floor(larguraCol / (letraLarg * escala));
     const blocos = layoutBlocks(m.letra, { cols, key: m.tom });
     const todas = distribuir(blocos, i => (i < n ? linhasPrimeira : linhasFolha));
     const folhas: Folha[] = [];
-    for (let i = 0; i < todas.length; i += n) folhas.push({ titulo: i === 0 ? m : undefined, colunas: todas.slice(i, i + n), n });
+    for (let i = 0; i < todas.length; i += n) folhas.push({ titulo: i === 0 ? m : undefined, colunas: todas.slice(i, i + n), n, escala, cabecalho });
     return folhas;
   };
 
@@ -95,15 +107,18 @@ export function PdfCifra({ musicas, nome, aoFechar }: { musicas: MusicaPdf[]; no
   const [colunas, setColunas] = useState<Colunas>('auto');
   const [fonte, setFonte] = useState(13);
   const [margem, setMargem] = useState(10);
+  const [largo, setLargo] = useState<Largura>('auto');
+  const [gerando, setGerando] = useState(false);
+  const folhasRef = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(1);
   // Muda quando a folha é montada de novo: o que foi editado à mão some.
   const [versao, setVersao] = useState(0);
   const editou = useRef(false);
 
-  const folhas = useMemo(() => lista.flatMap(m => montar(m, colunas, fonte, margem)), [lista, colunas, fonte, margem]);
+  const folhas = useMemo(() => lista.flatMap(m => montar(m, colunas, fonte, margem, largo)), [lista, colunas, fonte, margem, largo]);
 
   useEffect(() => {
-    const ajustar = () => setZoom(Math.min(1, (window.innerWidth - 24) / (210 / PT / 0.75)));
+    const ajustar = () => setZoom(Math.min(1, (window.innerWidth - 32) / (210 / PT / 0.75)));
     ajustar();
     window.addEventListener('resize', ajustar);
     const tecla = (e: KeyboardEvent) => { if (e.key === 'Escape') fechar(); };
@@ -129,7 +144,63 @@ export function PdfCifra({ musicas, nome, aoFechar }: { musicas: MusicaPdf[]; no
     aoFechar();
   }
 
-  function baixar() {
+  /** O arquivo PDF de verdade, com o que está nas folhas (inclusive o que foi editado nelas). */
+  async function baixar() {
+    setGerando(true);
+    try {
+      const { jsPDF } = await import('jspdf');
+      const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+      const fonteArq = async (arq: string) => {
+        const b = new Uint8Array(await (await fetch('/fontes/' + arq)).arrayBuffer());
+        let bin = '';
+        for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode(...b.subarray(i, i + 0x8000));
+        doc.addFileToVFS(arq, btoa(bin));
+      };
+      await Promise.all([fonteArq('RobotoMono-Regular.ttf'), fonteArq('RobotoMono-Bold.ttf')]);
+      doc.addFont('RobotoMono-Regular.ttf', 'Mono', 'normal');
+      doc.addFont('RobotoMono-Bold.ttf', 'Mono', 'bold');
+      const linhaMm = fonte * ALTURA_LINHA * PT;
+      const largura = 210 - 2 * margem;
+      const texto = (el: Element | null) => (el?.textContent ?? '').replace(/\u00a0/g, ' ').replace(/\s+$/, '');
+      const elFolhas = folhasRef.current?.querySelectorAll('.pdf-folha') ?? [];
+      elFolhas.forEach((el, i) => {
+        const f = folhas[i];
+        if (!f) return;
+        if (i > 0) doc.addPage();
+        let y = margem;
+        const cab = el.querySelector('.pdf-cabeca');
+        if (cab) {
+          doc.setFont('helvetica', 'bold').setFontSize(CABECALHO.titulo).setTextColor(0);
+          doc.text(texto(cab.querySelector('.pdf-titulo')), 105, y, { align: 'center', baseline: 'top' });
+          const info = texto(cab.querySelector('.pdf-info'));
+          if (info) doc.setFont('helvetica', 'normal').setFontSize(CABECALHO.info).text(info, 105, y + CABECALHO.titulo * 1.25 * PT, { align: 'center', baseline: 'top' });
+          y += f.cabecalho;
+        }
+        const larguraCol = f.n === 1 ? largura : (largura - ESPACO_COLUNAS) / 2;
+        doc.setFontSize(fonte);
+        el.querySelectorAll('.pdf-coluna').forEach((col, j) => {
+          const x = margem + j * (larguraCol + ESPACO_COLUNAS);
+          // Cada linha é um <div>; o Enter dentro da folha cria outro <div> igual.
+          const linhas = col.children.length ? [...col.children] : [col];
+          linhas.forEach((l, k) => {
+            const t = texto(l);
+            if (!t) return;
+            const negrito = ['chords', 'label', 'refrao'].some(c => l.classList.contains(c));
+            doc.setFont('Mono', negrito ? 'bold' : 'normal').setTextColor(l.classList.contains('note') ? 85 : 0);
+            doc.text(t, x, y + k * linhaMm + (linhaMm - fonte * PT) / 2, { baseline: 'top', horizontalScale: f.escala });
+          });
+        });
+      });
+      doc.save((nome.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Palco Livre') + '.pdf');
+      editou.current = false;
+    } catch {
+      alert('Não deu para montar o PDF. Tente o botão Imprimir e escolha "Salvar como PDF".');
+    } finally {
+      setGerando(false);
+    }
+  }
+
+  function imprimir() {
     // O nome do arquivo PDF vem do título da página.
     const antes = document.title;
     document.title = nome.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Palco Livre';
@@ -163,17 +234,27 @@ export function PdfCifra({ musicas, nome, aoFechar }: { musicas: MusicaPdf[]; no
             <option value={3}>0,3 cm</option>
           </select>
         </label>
+        <label>Largura
+          <select className="campo" value={String(largo)} onChange={e => { const v = e.target.value; mudar(() => setLargo(v === 'auto' ? 'auto' : Number(v))); }}>
+            <option value="auto">Automática</option>
+            <option value="100">100%</option>
+            <option value="90">90%</option>
+            <option value="85">85%</option>
+            <option value="80">80%</option>
+          </select>
+        </label>
         <span className="pdf-paginas">{folhas.length} {folhas.length === 1 ? 'página' : 'páginas'}</span>
         <span style={{ flex: 1 }} />
-        <button type="button" className="btn azul" onClick={baixar}>Baixar PDF</button>
+        <button type="button" className="btn azul" onClick={baixar} disabled={gerando}>{gerando ? 'Gerando…' : 'Baixar PDF'}</button>
+        <button type="button" className="btn ciano" onClick={imprimir}>Imprimir</button>
         <button type="button" className="btn escuro" onClick={fechar}>Fechar</button>
       </div>
-      <p className="pdf-dica">Clique no texto da folha para mudar o que quiser antes de baixar. Em <b>Baixar PDF</b>, escolha <b>Salvar como PDF</b> no destino.</p>
-      <div className="pdf-folhas" style={{ zoom } as React.CSSProperties} onInput={() => { editou.current = true; }}>
+      <p className="pdf-dica">Clique no texto da folha para mudar o que quiser antes de baixar. <b>Largura</b> aperta as letras para a frase caber na coluna sem quebrar.</p>
+      <div className="pdf-folhas" ref={folhasRef} style={{ zoom } as React.CSSProperties} onInput={() => { editou.current = true; }}>
         {folhas.map((f, i) => (
           <div key={`${versao}-${i}`} className="pdf-folha" style={{ padding: `${margem}mm`, fontSize: `${fonte}pt`, lineHeight: linha }}>
             {f.titulo ? (
-              <div className="pdf-cabeca" contentEditable suppressContentEditableWarning spellCheck={false}>
+              <div className="pdf-cabeca" style={{ height: `${f.cabecalho}mm` }} contentEditable suppressContentEditableWarning spellCheck={false}>
                 <div className="pdf-titulo" style={{ fontSize: `${CABECALHO.titulo}pt` }}>{f.titulo.titulo || 'Sem título'}</div>
                 {f.titulo.artista || f.titulo.tom || f.titulo.capo ? (
                   <div className="pdf-info" style={{ fontSize: `${CABECALHO.info}pt` }}>
@@ -184,10 +265,12 @@ export function PdfCifra({ musicas, nome, aoFechar }: { musicas: MusicaPdf[]; no
             ) : null}
             <div className="pdf-colunas" style={{ columnGap: `${ESPACO_COLUNAS}mm`, gridTemplateColumns: `repeat(${f.n}, minmax(0, 1fr))` }}>
               {f.colunas.map((c, j) => (
-                <div key={j} className="pdf-coluna" contentEditable suppressContentEditableWarning spellCheck={false}>
+                <div key={j} style={{ minWidth: 0, overflow: 'hidden' }}>
+                <div className="pdf-coluna" style={{ width: `${100 / f.escala}%`, transform: f.escala === 1 ? undefined : `scaleX(${f.escala})`, transformOrigin: '0 0' }} contentEditable suppressContentEditableWarning spellCheck={false}>
                   {c.map((r, k) => (
                     <div key={k} className={`pdf-l ${r.kind}${r.refrao ? ' refrao' : ''}`} style={{ height: linha }}>{r.text || ' '}</div>
                   ))}
+                </div>
                 </div>
               ))}
             </div>
