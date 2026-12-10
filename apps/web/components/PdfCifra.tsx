@@ -295,7 +295,7 @@ export function PdfCifra({ musicas, nome, aoFechar }: { musicas: MusicaPdf[]; no
               doc.setFont('Mono', negrito ? 'bold' : 'normal').setTextColor(l.classList.contains('note') ? 85 : 0);
               // Acordes mais grossos ainda: o negrito com um contorno em volta, para destacar da letra.
               const acorde = l.classList.contains('chords');
-              if (acorde) doc.setDrawColor(0).setLineWidth(fonteF * 0.018);
+              if (acorde) doc.setDrawColor(0).setLineWidth(fonteF * 0.007);
               doc.text(t, x, y + k * linhaMm + (linhaMm - fonteF * PT) / 2, { baseline: 'top', horizontalScale: secao.escala, renderingMode: acorde ? 'fillThenStroke' : 'fill' });
             });
           });
