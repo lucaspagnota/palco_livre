@@ -308,3 +308,8 @@ table.lista { width: 100%; border-collapse: collapse; font-size: 18px; }
   body.com-pdf .pdf-folha:last-child { break-after: auto; }
   body.com-pdf .pdf-coluna:focus, body.com-pdf .pdf-cabeca:focus { background: none; }
 }
+.pdf-folha { position: relative; }
+.pdf-controle { position: absolute; top: 2mm; right: 2mm; display: flex; gap: 2px; background: #0b1d33; border-radius: 999px; padding: 3px; font-family: var(--ui); z-index: 1; }
+.pdf-controle button { border: 0; background: none; color: #fff; font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 999px; cursor: pointer; }
+.pdf-controle button.ativo { background: #ffd23f; color: #0b1d33; }
+@media print { .pdf-controle { display: none !important; } }

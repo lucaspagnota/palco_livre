@@ -33,6 +33,8 @@ interface Folha {
   n: 1 | 2;
   /** Letra apertada na horizontal (1 = normal). Todas as letras juntas, então o acorde continua no lugar. */
   escala: number;
+  /** Posição da música na lista. */
+  musica: number;
   /** Altura do título, em mm. */
   cabecalho: number;
 }
@@ -69,7 +71,7 @@ function distribuir(blocos: Row[][], capacidade: (i: number) => number): Row[][]
   return cols.length ? cols : [[]];
 }
 
-function montar(m: MusicaPdf, colunas: Colunas, fonte: number, margem: number, largo: Largura): Folha[] {
+function montar(m: MusicaPdf, musica: number, colunas: Colunas, fonte: number, margem: number, largo: Largura): Folha[] {
   const largura = 210 - 2 * margem;
   const altura = 297 - 2 * margem;
   const linha = fonte * ALTURA_LINHA * PT;
@@ -79,24 +81,28 @@ function montar(m: MusicaPdf, colunas: Colunas, fonte: number, margem: number, l
   const linhasFolha = Math.max(5, Math.floor(altura / linha));
   const linhasPrimeira = Math.max(5, Math.floor((altura - cabecalho) / linha));
 
+  const linhas = readSource(m.letra);
+  // Tablatura não quebra bem: se a mais comprida não couber numa coluna (nem apertada a 85%), a música fica em 1 coluna.
+  const maiorTab = Math.max(0, ...linhas.filter(l => l.kind === 'tab').map(l => l.text.length));
+  const cabeTabEm2 = maiorTab <= Math.floor((largura - ESPACO_COLUNAS) / 2 / (letraLarg * 0.85));
   const tentar = (n: 1 | 2): Folha[] => {
     const larguraCol = n === 1 ? largura : (largura - ESPACO_COLUNAS) / 2;
     let escala = largo === 'auto' ? 1 : largo / 100;
-    if (largo === 'auto' && n === 2) {
-      const maior = Math.max(1, ...readSource(m.letra).map(l => l.text.length));
+    if (largo === 'auto') {
+      const maior = Math.max(1, ...linhas.map(l => l.text.length));
       escala = Math.max(0.85, Math.min(1, Math.floor((larguraCol / letraLarg / maior) * 100) / 100));
     }
     const cols = Math.floor(larguraCol / (letraLarg * escala));
     const blocos = layoutBlocks(m.letra, { cols, key: m.tom });
     const todas = distribuir(blocos, i => (i < n ? linhasPrimeira : linhasFolha));
     const folhas: Folha[] = [];
-    for (let i = 0; i < todas.length; i += n) folhas.push({ titulo: i === 0 ? m : undefined, colunas: todas.slice(i, i + n), n, escala, cabecalho });
+    for (let i = 0; i < todas.length; i += n) folhas.push({ titulo: i === 0 ? m : undefined, colunas: todas.slice(i, i + n), n, escala, cabecalho, musica });
     return folhas;
   };
 
   if (colunas !== 'auto') return tentar(colunas);
   const uma = tentar(1);
-  if (uma.length === 1) return uma;
+  if (uma.length === 1 || !cabeTabEm2) return uma;
   const duas = tentar(2);
   return duas.length <= uma.length ? duas : uma;
 }
@@ -105,6 +111,8 @@ export function PdfCifra({ musicas, nome, aoFechar }: { musicas: MusicaPdf[]; no
   // A lista fica fixa enquanto a folha está aberta, para não desfazer o que foi editado nela.
   const [lista] = useState(musicas);
   const [colunas, setColunas] = useState<Colunas>('auto');
+  // Colunas escolhidas só para uma música (no canto da primeira folha dela).
+  const [porMusica, setPorMusica] = useState<Record<number, Colunas>>({});
   const [fonte, setFonte] = useState(13);
   const [margem, setMargem] = useState(10);
   const [largo, setLargo] = useState<Largura>('auto');
@@ -115,7 +123,7 @@ export function PdfCifra({ musicas, nome, aoFechar }: { musicas: MusicaPdf[]; no
   const [versao, setVersao] = useState(0);
   const editou = useRef(false);
 
-  const folhas = useMemo(() => lista.flatMap(m => montar(m, colunas, fonte, margem, largo)), [lista, colunas, fonte, margem, largo]);
+  const folhas = useMemo(() => lista.flatMap((m, i) => montar(m, i, porMusica[i] ?? colunas, fonte, margem, largo)), [lista, colunas, porMusica, fonte, margem, largo]);
 
   useEffect(() => {
     const ajustar = () => setZoom(Math.min(1, (window.innerWidth - 32) / (210 / PT / 0.75)));
@@ -216,7 +224,7 @@ export function PdfCifra({ musicas, nome, aoFechar }: { musicas: MusicaPdf[]; no
       <div className="pdf-barra">
         <b style={{ marginRight: 4 }}>PDF</b>
         <label>Colunas
-          <select className="campo" value={String(colunas)} onChange={e => { const v = e.target.value; mudar(() => setColunas(v === 'auto' ? 'auto' : (Number(v) as 1 | 2))); }}>
+          <select className="campo" value={String(colunas)} onChange={e => { const v = e.target.value; mudar(() => { setColunas(v === 'auto' ? 'auto' : (Number(v) as 1 | 2)); setPorMusica({}); }); }}>
             <option value="auto">Automático</option>
             <option value="1">1 coluna</option>
             <option value="2">2 colunas</option>
@@ -249,10 +257,18 @@ export function PdfCifra({ musicas, nome, aoFechar }: { musicas: MusicaPdf[]; no
         <button type="button" className="btn ciano" onClick={imprimir}>Imprimir</button>
         <button type="button" className="btn escuro" onClick={fechar}>Fechar</button>
       </div>
-      <p className="pdf-dica">Clique no texto da folha para mudar o que quiser antes de baixar. <b>Largura</b> aperta as letras para a frase caber na coluna sem quebrar.</p>
+      <p className="pdf-dica">Clique no texto da folha para mudar o que quiser antes de baixar. <b>Largura</b> aperta as letras para a frase caber na coluna sem quebrar. No canto de cada música dá para escolher 1 ou 2 colunas só para ela.</p>
       <div className="pdf-folhas" ref={folhasRef} style={{ zoom } as React.CSSProperties} onInput={() => { editou.current = true; }}>
         {folhas.map((f, i) => (
           <div key={`${versao}-${i}`} className="pdf-folha" style={{ padding: `${margem}mm`, fontSize: `${fonte}pt`, lineHeight: linha }}>
+            {f.titulo ? (
+              <div className="pdf-controle" title="Colunas só desta música">
+                {(['auto', 1, 2] as Colunas[]).map(c => (
+                  <button key={c} type="button" className={(porMusica[f.musica] ?? colunas) === c ? 'ativo' : ''}
+                    onClick={() => mudar(() => setPorMusica(p => ({ ...p, [f.musica]: c })))}>{c === 'auto' ? 'Auto' : c === 1 ? '1 coluna' : '2 colunas'}</button>
+                ))}
+              </div>
+            ) : null}
             {f.titulo ? (
               <div className="pdf-cabeca" style={{ height: `${f.cabecalho}mm` }} contentEditable suppressContentEditableWarning spellCheck={false}>
                 <div className="pdf-titulo" style={{ fontSize: `${CABECALHO.titulo}pt` }}>{f.titulo.titulo || 'Sem título'}</div>
