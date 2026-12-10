@@ -194,7 +194,7 @@ export function PdfCifra({ musicas, nome, aoFechar }: { musicas: MusicaPdf[]; no
   const temTab = useMemo(() => lista.map(m => trechos(m.letra).some(p => p.tab)), [lista]);
   const [fonte, setFonte] = useState(13);
   const [margem, setMargem] = useState(10);
-  const [largo, setLargo] = useState<Largura>('auto');
+  const [largo, setLargo] = useState<Largura>(100);
   const [gerando, setGerando] = useState(false);
   const folhasRef = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(1);
