@@ -278,3 +278,33 @@ table.lista { width: 100%; border-collapse: collapse; font-size: 18px; }
   table.lista { font-size: 16px; }
   .busca { width: 100%; }
 }
+
+/* Baixar PDF (components/PdfCifra.tsx): folhas A4 com a cifra, editáveis antes de baixar. */
+.pdf-tela { position: fixed; inset: 0; z-index: 1000; background: #6b7280; overflow: auto; }
+.pdf-barra { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 10px 16px; background: #0b1d33; color: #fff; }
+.pdf-barra label { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; }
+.pdf-barra .campo { height: 36px; font-size: 15px; padding: 0 8px; }
+.pdf-paginas { font-size: 15px; color: #ffd23f; font-weight: 700; }
+.pdf-dica { margin: 10px 16px 0; color: #fff; font-size: 14px; text-align: center; }
+.pdf-folhas { display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 16px 0 40px; }
+.pdf-folha { width: 210mm; height: 297mm; background: #fff; color: #000; box-shadow: 0 2px 12px rgba(0,0,0,.35); overflow: hidden; display: flex; flex-direction: column; font-family: var(--mono); font-variant-ligatures: none; }
+.pdf-cabeca { text-align: center; padding-bottom: 4mm; outline: none; font-family: Arial, Helvetica, sans-serif; }
+.pdf-titulo { font-weight: 700; line-height: 1.25; }
+.pdf-info { line-height: 1.3; }
+.pdf-colunas { flex: 1; display: grid; min-height: 0; }
+.pdf-coluna { outline: none; min-width: 0; overflow: hidden; }
+.pdf-coluna:focus, .pdf-cabeca:focus { background: #fffbe6; }
+.pdf-l { white-space: pre; overflow: hidden; }
+.pdf-l.chords, .pdf-l.label, .pdf-l.refrao { font-weight: 700; }
+.pdf-l.note { color: #555; font-style: italic; }
+@media print {
+  @page { size: A4; margin: 0; }
+  body.com-pdf > *:not(.pdf-tela) { display: none !important; }
+  body.com-pdf { background: #fff !important; }
+  body.com-pdf .pdf-tela { position: static; overflow: visible; background: #fff; }
+  body.com-pdf .pdf-barra, body.com-pdf .pdf-dica { display: none; }
+  body.com-pdf .pdf-folhas { display: block; padding: 0; zoom: 1 !important; }
+  body.com-pdf .pdf-folha { box-shadow: none; height: 296.5mm; break-after: page; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body.com-pdf .pdf-folha:last-child { break-after: auto; }
+  body.com-pdf .pdf-coluna:focus, body.com-pdf .pdf-cabeca:focus { background: none; }
+}
