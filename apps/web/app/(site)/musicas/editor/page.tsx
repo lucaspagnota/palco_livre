@@ -11,6 +11,7 @@ import { Ajuda, RodapeAjuda } from '@/components/Ajuda';
 import { CampoArtista } from '@/components/CampoArtista';
 import { Diagrama } from '@/components/Diagrama';
 import { Icone } from '@/components/Icone';
+import { PdfCifra } from '@/components/PdfCifra';
 import { Tela, recuoDoMarcador } from '@/components/Tela';
 import { useDados } from '@/lib/dados';
 import type { Musica } from '@/lib/tipos';
@@ -46,6 +47,7 @@ function EditorMusica() {
   const [instrumento, setInstrumento] = useState<Instrumento>('violao');
   const [canhoto, setCanhoto] = useState(false);
   const [menu, setMenu] = useState<'tab' | 'aaa' | null>(null);
+  const [pdf, setPdf] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -234,6 +236,7 @@ function EditorMusica() {
   return (
     <>
       <h1 className="titulo-pagina">Editor de Música</h1>
+      {pdf ? <PdfCifra musicas={[{ ...m, titulo: m.titulo.trim() }]} nome={[m.titulo.trim(), m.tom].filter(Boolean).join(' ') || 'Música'} aoFechar={() => setPdf(false)} /> : null}
       <div className="barra">
         <Ajuda titulo="Editor de música">
           <ul>
@@ -246,6 +249,7 @@ function EditorMusica() {
             <li>Comece uma linha com <code>//</code> para escrever uma anotação (aparece em cinza no leitor).</li>
             <li>A prévia à direita mostra as páginas exatamente como vão aparecer no app.</li>
             <li><b>Edição pública</b>: quem receber a música pelos grupos também pode editar.</li>
+            <li><b>Baixar PDF</b> mostra a música numa folha A4 (margem de 1 cm, letra 13, duas colunas se não couber em uma). Dá para mexer no texto da folha antes de baixar.</li>
             <li>Atalho: <b>Ctrl+S</b> salva.</li>
           </ul>
           <pre>{`[Intro] C  Am7  G
@@ -260,6 +264,7 @@ F9  G9
         </Ajuda>
         <button type="button" className="btn verde" onClick={nova}>Nova</button>
         <button type="button" className="btn azul" onClick={salvar} disabled={ocupado || somenteLeitura}>{ocupado ? 'Salvando…' : 'Salvar'}</button>
+        <button type="button" className="btn vermelho" onClick={() => setPdf(true)} disabled={!m.letra.trim()} title="Ver a folha A4 e baixar em PDF">Baixar PDF</button>
         {alterada ? <span style={{ color: 'var(--suave)', fontSize: 15 }}>Alterações não salvas</span> : null}
         {msg ? <span className={msg.tipo === 'ok' ? 'ok' : 'erro'} style={{ margin: 0, padding: '6px 12px' }}>{msg.texto}</span> : null}
       </div>

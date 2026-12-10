@@ -8,6 +8,7 @@ import { Ajuda, RodapeAjuda } from '@/components/Ajuda';
 import { Icone } from '@/components/Icone';
 import { useDados } from '@/lib/dados';
 import { naMesmaTelaSeInstalado } from '@/lib/instalado';
+import { PdfCifra, type MusicaPdf } from '@/components/PdfCifra';
 import { imprimirSetlist } from '@/lib/setlist';
 import type { ItemRepertorio, MusicaResumo, Repertorio } from '@/lib/tipos';
 
@@ -282,6 +283,23 @@ function EditorRepertorio() {
     });
   }
 
+  const [pdf, setPdf] = useState<MusicaPdf[] | null>(null);
+  const [abrindoPdf, setAbrindoPdf] = useState(false);
+  /** Todas as músicas do repertório, uma por folha, na ordem da lista. */
+  async function baixarPdf() {
+    const ids = itensAtuais.map(it => it.musicaId).filter((x): x is string => !!x);
+    if (!ids.length) return;
+    setAbrindoPdf(true);
+    try {
+      const completas = new Map((await store.musicas([...new Set(ids)])).map(m => [m.id, m]));
+      setPdf(ids.map(i => completas.get(i)).filter(m => !!m).map(m => ({ titulo: m!.titulo, artista: m!.artista, tom: m!.tom, capo: m!.capo, letra: m!.letra })));
+    } catch {
+      alert('Não deu para carregar as letras. Confira a internet e tente de novo.');
+    } finally {
+      setAbrindoPdf(false);
+    }
+  }
+
   function novo() {
     if (alterado && !confirm('Descartar as alterações que não foram salvas?')) return;
     carregado.current = undefined;
@@ -298,6 +316,7 @@ function EditorRepertorio() {
   return (
     <>
       <h1 className="titulo-pagina">Editor de Repertório</h1>
+      {pdf ? <PdfCifra musicas={pdf} nome={titulo.trim() || 'Repertório'} aoFechar={() => setPdf(null)} /> : null}
       <div className="barra">
         <Ajuda titulo="Editor de repertório">
           <ul>
@@ -312,12 +331,14 @@ function EditorRepertorio() {
             <li>Dê dois cliques num bloco ou numa pausa para mudar o nome.</li>
             <li><b>123</b> mostra a numeração das músicas, que recomeça em cada bloco.</li>
             <li><b>Setlist</b> abre a impressão da lista, com os blocos e as pausas. Escolha <b>Salvar como PDF</b> para mandar para alguém.</li>
+            <li><b>Baixar PDF</b> junta as cifras de todas as músicas, uma música por folha (ou mais, se for grande), na ordem do repertório.</li>
             <li>Atalho: <b>Ctrl+S</b> salva.</li>
           </ul>
         </Ajuda>
         <button type="button" className="btn verde" onClick={novo}>Novo</button>
         <button type="button" className="btn azul" onClick={salvar} disabled={ocupado || somenteLeitura}>{ocupado ? 'Salvando…' : 'Salvar'}</button>
         <button type="button" className="btn pessego" onClick={setlist} disabled={!linhas.some(ehMusica)} title="Imprimir ou salvar em PDF para mandar">Setlist</button>
+        <button type="button" className="btn vermelho" onClick={baixarPdf} disabled={abrindoPdf || !linhas.some(ehMusica)} title="Todas as cifras, uma música por folha">{abrindoPdf ? 'Abrindo…' : 'Baixar PDF'}</button>
         {alterado ? <span style={{ color: 'var(--suave)', fontSize: 15 }}>Alterações não salvas</span> : null}
         {msg ? <span className={msg.tipo === 'ok' ? 'ok' : 'erro'} style={{ margin: 0, padding: '6px 12px' }}>{msg.texto}</span> : null}
         {id ? <a className="btn escuro pq" href={'/tocar?repertorio=' + id} target="_blank" rel="noreferrer" onClick={naMesmaTelaSeInstalado} style={{ marginLeft: 'auto' }}><Icone nome="tocar" tamanho={16} /> Abrir no leitor</a> : null}
