@@ -309,7 +309,10 @@ table.lista { width: 100%; border-collapse: collapse; font-size: 18px; }
   body.com-pdf .pdf-coluna:focus, body.com-pdf .pdf-cabeca:focus { background: none; }
 }
 .pdf-folha { position: relative; }
-.pdf-controle { position: absolute; top: 2mm; right: 2mm; display: flex; gap: 2px; background: #0b1d33; border-radius: 999px; padding: 3px; font-family: var(--ui); z-index: 1; }
-.pdf-controle button { border: 0; background: none; color: #fff; font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 999px; cursor: pointer; }
+.pdf-controle { width: 210mm; display: flex; flex-direction: column; gap: 4px; margin-bottom: -10px; background: #0b1d33; color: #fff; border-radius: 8px; padding: 6px 10px; font-family: var(--ui); font-size: 14px; }
+.pdf-controle > div { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.pdf-controle span { min-width: 82px; color: #ffd23f; font-weight: 700; }
+.pdf-controle b { min-width: 24px; text-align: center; }
+.pdf-controle button { border: 0; background: #23364f; color: #fff; font-size: 13px; font-weight: 600; padding: 4px 12px; border-radius: 999px; cursor: pointer; }
 .pdf-controle button.ativo { background: #ffd23f; color: #0b1d33; }
 @media print { .pdf-controle { display: none !important; } }
